@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Poteto help
 
-In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in pstack skills to Claude Code.
+In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session. In Codex and other hosts, read [the portable adapter](../../docs/harness/codex.md) once per session and open this SKILL.md in full from disk before acting.
 
 Answer the user's question about pstack, hand them a prompt they can send, and link the file the answer came from. For a help question, don't start the work. The user asked how, and a pstack run spends real tokens, so let them send the prompt.
 
@@ -47,7 +47,7 @@ If cost is the worry, say where the tokens go and how to spend fewer. pstack spe
 
 pstack is built for Cursor, and it also installs in Claude Code with `/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`. There, each command takes a `pstack:` prefix, such as `/pstack:poteto-mode`. The [Claude Code adapter](../../docs/harness/claude-code.md) maps the Cursor names, and a step that needs a Cursor-only feature, such as Bugbot or Automations, is skipped with a one-line note.
 
-Other tools can read the skills, because they use the Agent Skills format. But most workflow skills, including `/poteto-mode`, `/how`, and `/teach`, spawn Cursor subagents, some with per-role models, and Custom Modes and `/loop` are Cursor features, so those parts may not work there.
+In Codex or Antigravity, use the [local installation instructions](../../README.md#install) and [portable adapter](../../docs/harness/codex.md) for setup, invocation, worker and history questions. Give Codex users prompts like `$pstack:poteto-mode`. Skip Cursor's Custom Mode and `/loop` instructions there.
 
 ## Start a task with `/poteto-mode`
 

@@ -29,7 +29,44 @@ claude code leaves auto-update off for third-party marketplaces, so pstack stays
 
 claude code prefixes plugin commands and agents, so `/poteto-mode` is `/pstack:poteto-mode`. the [claude code adapter](./docs/harness/claude-code.md) maps every other cursor name. in claude code, `/pstack:setup-pstack` writes your model choices to `~/.claude/rules/pstack-models.md`, and a step that needs a cursor-only feature, such as bugbot or automations, is skipped with a one-line note.
 
-claude code installs a generated copy of pstack, including this readme and the guide, from [`harness/pstack/`](https://github.com/cursor/plugins/tree/main/harness/pstack) at the repository root. after you change pstack, run `node scripts/generate-pstack-harness-trees.mjs` from the repository root and commit the result. ci fails while the generated copy is out of date.
+### Codex
+
+From a checkout containing this adapter, run these commands at the repository root with a Codex CLI that supports `codex plugin` (tested with 0.177.3).
+
+```sh
+codex plugin marketplace add "$PWD"
+codex plugin add pstack@pstack-local
+```
+
+Start a new session. Type `$` and select `pstack:poteto-help`, or try this read-only task.
+
+```
+$pstack:poteto-mode Explain how this project runs its tests. Cite the files. Do not edit anything.
+```
+
+Use `$pstack:<name>` for the slash commands below. Only `setup-pstack` allows implicit invocation. Setup is optional. Workers use session defaults unless the host allows overrides. `$pstack:setup-pstack` can save confirmed choices to `${CODEX_HOME:-$HOME/.codex}/pstack-models.md` for pstack to read on demand.
+
+Read the [Codex adapter](./docs/harness/codex.md) for limitations. Codex may truncate long skill prompts, so the entry points direct it to read the full local file. Work can run sequentially without subagents. Independent reviews, private history, external tools and overnight wakeups depend on the session. `make-bot-ui` cannot provision Cursor Automations in Codex.
+
+Keep the checkout in place. After updating it, rerun `codex plugin add pstack@pstack-local` to refresh the cached copy and start a new session. To uninstall, run `codex plugin remove pstack@pstack-local` then `codex plugin marketplace remove pstack-local`. Any personal model preferences remain separate.
+
+### Antigravity and other Agent Skills hosts
+
+With the Antigravity CLI (tested with 1.5.29), run these commands from the repository root.
+
+```sh
+agy plugin validate ./harness/pstack/claude-code --strict
+agy plugin install "$PWD/harness/pstack/claude-code"
+agy plugin list
+```
+
+Select `poteto-mode` from the available skills. Rerun the install command after updates. Remove it with `agy plugin uninstall pstack`.
+
+For other hosts that can read local files, keep the entire `harness/pstack/claude-code/` folder together. Point the agent at its `skills/poteto-mode/SKILL.md` and the [portable fallbacks](./docs/harness/codex.md). This is a manual workflow. Native discovery, subagents and invocation policies depend on the host.
+
+### Maintaining the package
+
+Claude Code, Codex and Antigravity share one generated package under the existing `harness/pstack/claude-code/` path. Edit the sources in `pstack/`, then run `node scripts/generate-pstack-harness-trees.mjs` from the repository root and commit the result. CI checks for drift with `--check`. Run `PSTACK_TEST_CODEX=1 node --test scripts/test/pstack-harness.test.mjs` to test CLI installation and skill discovery in a temporary home.
 
 ## get started
 

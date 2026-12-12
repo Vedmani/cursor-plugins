@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Statechart
 
+In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session. In Codex and other hosts, read [the portable adapter](../../docs/harness/codex.md) once per session and open this SKILL.md in full from disk before acting.
+
 Draw how a TLA+ system moves between states or how a Lean 4 proof works, in the operator's words.
 
 ## Run

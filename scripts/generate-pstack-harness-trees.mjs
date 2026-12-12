@@ -10,7 +10,8 @@ const SKILLS = join(PSTACK, "skills");
 // Outside pstack/ so Cursor, which copies the whole plugin folder, does not install this tree too.
 const OUT = join(ROOT, "harness", "pstack");
 const TREE = "claude-code";
-const ADAPTER = "docs/harness/claude-code.md";
+const CLAUDE = "docs/harness/claude-code.md";
+const CODEX = "docs/harness/codex.md";
 const GUIDE = "docs/guide";
 const MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json"];
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
@@ -18,9 +19,9 @@ const GITHUB = "https://github.com/cursor/plugins";
 const LINK = /\]\(([^)\s]+)\)/g;
 const README = `# pstack harness tree
 
-This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/${ADAPTER}\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`. Do not edit it by hand.
+This folder is generated from \`pstack/skills\`, \`pstack/agents\`, \`pstack/${GUIDE}\`, \`pstack/docs/harness/\`, \`pstack/README.md\`, \`pstack/LICENSE\`, and \`pstack/plugin.json\`. Do not edit it by hand.
 
-Cursor uses \`pstack/\` directly, and Claude Code installs \`${TREE}/\`. The tree leaves out the rest of \`pstack/\`, such as \`pstack/automations\` and \`pstack/assets\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub \`main\` instead.
+Cursor uses \`pstack/\` directly. Claude Code, Codex and Antigravity share \`${TREE}/\` to keep existing installs working and avoid a second copy. Keep the whole folder together. Its adapter links, playbooks and scripts resolve relative to the installed skills. The tree leaves out the rest of \`pstack/\`, such as \`pstack/automations\` and \`pstack/assets\`. A relative link to a pstack file that the tree leaves out points at that file on GitHub \`main\` instead.
 
 After editing those sources, run \`${COMMAND}\` from the repository root and commit the result.
 `;
@@ -80,35 +81,37 @@ function classify(skill) {
     if (text.split("\n").some(namesBareSkill)) usesCursorNames.add(ROUTE_KEY);
   }
   const text = readFileSync(join(dir, "SKILL.md"), "utf8");
-  const wrap = usesCursorNames.size > 0 && /^# /m.test(text);
-  return { usesCursorNames, wrap };
+  // Codex can truncate the main prompt around 8 KB, even for skills without Cursor names.
+  const wrap = usesCursorNames.size > 0 || /\bsubagents?\b|\bvideo\b/i.test(text) || Buffer.byteLength(text) >= 8000;
+  const frontmatter = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  return { usesCursorNames, wrap, frontmatter, text };
 }
 
 const classes = new Map(skills.map((skill) => [skill, classify(skill)]));
 const problems = [];
 const users = new Map();
-for (const [skill, { usesCursorNames, wrap }] of classes) {
-  if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
+for (const [skill, { usesCursorNames, wrap, frontmatter, text }] of classes) {
+  if (wrap && !/^# /m.test(text)) problems.push(`skills/${skill}/SKILL.md needs an adapter but has no H1`);
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
   // Cursor runs a skill by its folder name and Claude Code lists it by its frontmatter `name`, so the two must match. The Agent Skills spec limits both to SKILL_NAME.
-  const frontmatter = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
   const name = frontmatter.match(/^name:(.*)$/m)?.[1].trim().replace(/^(["'])(.*)\1$/, "$2");
   if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
   if (!SKILL_NAME.test(skill) || skill.length > 64) problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
 }
-const adapter = readFileSync(join(PSTACK, ADAPTER), "utf8");
-for (const [key, using] of users) {
-  if (!adapter.includes(key)) problems.push(`Claude Code adapter has no row for ${key}, used by ${using.join(", ")}`);
+for (const path of [CLAUDE, CODEX]) {
+  const adapter = readFileSync(join(PSTACK, path), "utf8");
+  for (const [key, using] of users) {
+    if (!adapter.includes(key)) problems.push(`${path} has no mapping for ${key}, used by ${using.join(", ")}`);
+  }
 }
 for (const problem of problems) console.log(`FAIL ${problem}`);
 if (problems.length > 0) process.exit(1);
 
-// The pstack-relative path that a relative link in `from` points at, if that path exists.
+// Resolve local links even when the target is missing so the tree check can catch typos.
 function resolve(from, href) {
   const target = href.replace(/[#?].*/, "");
   if (!target || /^[a-z][a-z0-9+.-]*:/i.test(target)) return undefined;
-  const path = posix.join(posix.dirname(from), target).replace(/\/$/, "");
-  return existsSync(join(PSTACK, path)) ? path : undefined;
+  return posix.join(posix.dirname(from), target).replace(/\/$/, "");
 }
 
 function has(files, path) {
@@ -116,22 +119,33 @@ function has(files, path) {
 }
 
 function render() {
-  // Skills read the adapter, the guide, and the README at runtime, so Claude Code never fetches them.
+  // Skills read the adapter, the guide, and the README at runtime, so hosts can use them offline.
   const copies = [
     ...walk(SKILLS),
     ...walk(join(PSTACK, "agents")),
     ...walk(join(PSTACK, GUIDE)),
-    join(PSTACK, ADAPTER),
+    join(PSTACK, CLAUDE),
+    join(PSTACK, CODEX),
     join(PSTACK, "README.md"),
   ];
   const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
+  // The source agent pins a Cursor model. Other hosts inherit or select one at spawn time.
+  const agent = files.get("agents/poteto-agent.md");
+  agent.bytes = Buffer.from(agent.bytes.toString("utf8").replace(/^---\n[\s\S]*?\n---/, (header) =>
+    header.replace(/\nmodel: .*/m, "")
+  ));
   const line =
-    `In Claude Code, read [the Claude Code adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
-    "It maps the Cursor names in pstack skills to Claude Code.";
-  for (const [skill, { wrap }] of classes) {
+    `In Claude Code, read [the Claude Code adapter](../../${CLAUDE}) once per session. ` +
+    `In Codex and other hosts, read [the portable adapter](../../${CODEX}) once per session and open this SKILL.md in full from disk before acting.`;
+  for (const [skill, { wrap, frontmatter, text }] of classes) {
     const path = `skills/${skill}/SKILL.md`;
-    const text = files.get(path).bytes.toString("utf8");
     if (wrap) files.get(path).bytes = Buffer.from(text.replace(/^(# .*)\n+/m, `$1\n\n${line}\n\n`));
+    if (/^disable-model-invocation: true$/m.test(frontmatter)) {
+      files.set(`skills/${skill}/agents/openai.yaml`, {
+        bytes: Buffer.from("policy:\n  allow_implicit_invocation: false\n"),
+        executable: false,
+      });
+    }
   }
   files.set("LICENSE", file(join(PSTACK, "LICENSE")));
   for (const manifest of MANIFESTS) files.set(manifest, file(join(PSTACK, "plugin.json")));
@@ -139,7 +153,7 @@ function render() {
     if (!path.endsWith(".md")) continue;
     const text = entry.bytes.toString("utf8").replace(LINK, (link, href) => {
       const target = resolve(path, href);
-      if (!target || target.split("/")[0] === ".." || has(files, target)) return link;
+      if (!target || has(files, target) || target.startsWith("..") || !existsSync(join(PSTACK, target))) return link;
       const kind = statSync(join(PSTACK, target)).isDirectory() ? "tree" : "blob";
       return `](${GITHUB}/${kind}/main/pstack/${target}${href.slice(href.search(/[#?]|$/))})`;
     });
@@ -148,8 +162,8 @@ function render() {
   return files;
 }
 
-// Claude Code installs only the tree, so a relative link that works from pstack/ has to work inside the tree too.
-// Links to pstack files that the tree leaves out already point at GitHub, so a failure here is a link that leaves pstack/.
+// Each host installs only the tree, so a relative link that works from pstack/ has to work inside the tree too.
+// Links to pstack files that the tree leaves out already point at GitHub.
 const files = render();
 const rendered = new Map([["README.md", { bytes: Buffer.from(README), executable: false }]]);
 const dangling = [];
