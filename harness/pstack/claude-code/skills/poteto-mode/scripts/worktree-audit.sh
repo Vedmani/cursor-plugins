@@ -5,7 +5,8 @@
 # deletes anything; deletion stays a human-gated step in the playbook.
 #
 # Usage: worktree-audit.sh [--no-transcripts] [-b|--base <ref>] [repo-path]
-#   --no-transcripts skips Cursor history and holds otherwise safe trees for review.
+#   Only the Cursor plugin scans Cursor history. --no-transcripts disables it there too.
+#   With no scan, otherwise safe trees stay in review.
 #   repo-path defaults to the current repo.
 #   -b sets the ref the MERGED column checks against (e.g. origin/integration).
 #   Without it the base is origin/HEAD, then origin/main, then origin/master.
@@ -14,8 +15,10 @@
 set -u
 
 base=""
-scan_chats=yes
-if [ -n "${CODEX_THREAD_ID:-}${CODEX_HOME:-}" ]; then scan_chats=no; fi
+scan_chats=no
+if [ -z "${CODEX_THREAD_ID:-}" ] && [ -f "$(dirname "$0")/../../../.cursor-plugin/plugin.json" ]; then
+	scan_chats=yes
+fi
 while [ $# -gt 0 ]; do
 	case "$1" in
 	-b|--base) [ $# -ge 2 ] || { echo "error: $1 needs a ref" >&2; exit 2; }; base="$2"; shift 2 ;;

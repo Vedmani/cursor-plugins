@@ -12,6 +12,8 @@ const OUT = join(ROOT, "harness", "pstack");
 const TREE = "claude-code";
 const CLAUDE = "docs/harness/claude-code.md";
 const CODEX = "docs/harness/codex.md";
+const ADAPTERS = [CLAUDE, CODEX];
+const FRONTMATTER = /^---\n([\s\S]*?)\n---/;
 const GUIDE = "docs/guide";
 const MANIFESTS = ["plugin.json", ".claude-plugin/plugin.json"];
 const COMMAND = "node scripts/generate-pstack-harness-trees.mjs";
@@ -83,7 +85,7 @@ function classify(skill) {
   const text = readFileSync(join(dir, "SKILL.md"), "utf8");
   // Codex can truncate the main prompt around 8 KB, even for skills without Cursor names.
   const wrap = usesCursorNames.size > 0 || /\bsubagents?\b|\bvideo\b/i.test(text) || Buffer.byteLength(text) >= 8000;
-  const frontmatter = text.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+  const frontmatter = text.match(FRONTMATTER)?.[1] ?? "";
   return { usesCursorNames, wrap, frontmatter, text };
 }
 
@@ -98,7 +100,7 @@ for (const [skill, { usesCursorNames, wrap, frontmatter, text }] of classes) {
   if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
   if (!SKILL_NAME.test(skill) || skill.length > 64) problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
 }
-for (const path of [CLAUDE, CODEX]) {
+for (const path of ADAPTERS) {
   const adapter = readFileSync(join(PSTACK, path), "utf8");
   for (const [key, using] of users) {
     if (!adapter.includes(key)) problems.push(`${path} has no mapping for ${key}, used by ${using.join(", ")}`);
@@ -124,16 +126,13 @@ function render() {
     ...walk(SKILLS),
     ...walk(join(PSTACK, "agents")),
     ...walk(join(PSTACK, GUIDE)),
-    join(PSTACK, CLAUDE),
-    join(PSTACK, CODEX),
+    ...ADAPTERS.map((path) => join(PSTACK, path)),
     join(PSTACK, "README.md"),
   ];
   const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
   // The source agent pins a Cursor model. Other hosts inherit or select one at spawn time.
   const agent = files.get("agents/poteto-agent.md");
-  agent.bytes = Buffer.from(agent.bytes.toString("utf8").replace(/^---\n[\s\S]*?\n---/, (header) =>
-    header.replace(/\nmodel: .*/m, "")
-  ));
+  agent.bytes = Buffer.from(agent.bytes.toString("utf8").replace(FRONTMATTER, (header) => header.replace(/\nmodel: .*/, "")));
   const line =
     `In Claude Code, read [the Claude Code adapter](../../${CLAUDE}) once per session. ` +
     `In Codex and other hosts, read [the portable adapter](../../${CODEX}) once per session and open this SKILL.md in full from disk before acting.`;

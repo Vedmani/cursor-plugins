@@ -32,16 +32,15 @@ test("Codex and Claude install the same package and preserve invocation policy",
   assert.equal(portable.split("\n---\n")[1], original.split("\n---\n")[1]);
   for (const name of skills) {
     const dir = join(tree, "skills", name);
-    const frontmatter = read(join(source, name, "SKILL.md")).split("\n---", 1)[0];
+    const skill = read(join(source, name, "SKILL.md"));
+    const frontmatter = skill.split("\n---", 1)[0];
     const installed = read(join(dir, "SKILL.md"));
     assert.ok(installed.startsWith(frontmatter + "\n---"), name);
     const policy = join(dir, "agents/openai.yaml");
-    if (frontmatter.includes("disable-model-invocation: true")) {
-      assert.match(read(policy), /^policy:\n  allow_implicit_invocation: false\n$/, name);
-    } else {
-      assert.equal(existsSync(policy), false, name);
-    }
-    if (installed.length > 8000 || /Task subagent|agent-transcripts|\.cursor\/|update_state/.test(installed)) {
+    const settings = existsSync(policy) ? read(policy) : "";
+    const manual = /^policy:$/m.test(settings) && /^ +allow_implicit_invocation: +false *$/m.test(settings);
+    assert.equal(manual, frontmatter.includes("disable-model-invocation: true"), name);
+    if (Buffer.byteLength(skill) >= 8000 || /Task subagent|agent-transcripts|\.cursor\/|update_state/.test(skill)) {
       const opening = installed.slice(0, 1200);
       assert.ok(opening.includes("../../docs/harness/codex.md"), name);
       assert.ok(opening.includes("../../docs/harness/claude-code.md"), name);
@@ -49,7 +48,7 @@ test("Codex and Claude install the same package and preserve invocation policy",
   }
 });
 
-test("worktree audit skips Cursor history and holds merged trees for review in Codex", (t) => {
+test("only the Cursor package reads Cursor history, even with CODEX_HOME set", (t) => {
   const home = sandbox(t);
   mkdirSync(join(home, ".cursor/projects/repo/agent-transcripts"), { recursive: true });
   const stub = (name, script) => writeFileSync(join(home, name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
@@ -57,15 +56,17 @@ test("worktree audit skips Cursor history and holds merged trees for review in C
   stub("origin", "exit 1");
   stub("gh", "exit 1");
   stub("rg", 'touch "$HOME/scanned"');
-  const audit = join(tree, "skills/poteto-mode/scripts/worktree-audit.sh");
+  const audit = "skills/poteto-mode/scripts/worktree-audit.sh";
+  const cursor = join(root, "pstack");
   const env = { HOME: home, PATH: `${home}:/usr/bin:/bin` };
-  function run(extra, ...flags) {
-    return execFileSync(audit, [...flags, "-b", "HEAD", home], { env: { ...env, ...extra }, encoding: "utf8" });
+  function run(pkg, extra, ...flags) {
+    return execFileSync(join(pkg, audit), [...flags, "-b", "HEAD", home], { env: { ...env, ...extra }, encoding: "utf8" });
   }
-  assert.match(run({ CODEX_THREAD_ID: "thread" }), /\treview\t/);
-  assert.match(run({}, "--no-transcripts"), /\treview\t/);
+  assert.match(run(tree, {}), /\treview\t/);
+  assert.match(run(cursor, { CODEX_THREAD_ID: "thread" }), /\treview\t/);
+  assert.match(run(cursor, {}, "--no-transcripts"), /\treview\t/);
   assert.ok(!existsSync(join(home, "scanned")));
-  assert.match(run({}), /\tsafe\t/);
+  assert.match(run(cursor, { CODEX_HOME: join(home, ".codex") }), /\tsafe\t/);
   assert.ok(existsSync(join(home, "scanned")));
 });
 
@@ -94,6 +95,8 @@ test("Codex installs and discovers every namespaced skill", { skip: process.env.
         assert.deepEqual(row.errors, []);
         const found = row.skills.filter((s) => s.pluginId === plugin && s.enabled);
         assert.deepEqual(found.map((s) => s.name).sort(), skills.map((name) => `pstack:${name}`).sort());
+        const setup = found.find((s) => s.name === "pstack:setup-pstack");
+        assert.doesNotMatch(setup.description, /always-applied|detects your available models/i);
         return;
       }
     }
