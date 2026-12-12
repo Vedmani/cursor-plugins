@@ -6,6 +6,8 @@ disable-model-invocation: true
 
 # Ketchup video
 
+In Claude Code, read [the Claude Code adapter](../../docs/harness/claude-code.md) once per session. In Codex and other hosts, read [the portable adapter](../../docs/harness/codex.md) once per session and open this SKILL.md in full from disk before acting.
+
 Follow [`/ketchup`](../ketchup/SKILL.md), but show what happened in a short subtitled video instead of its summary and visuals. Its window starts at the last message the user wrote before `/ketchup-video`, not before any earlier `/ketchup`. Writing and rendering the video, outside the repo, is the one exception to its read-only rule. The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items. When the video shows a call's options, call each option by the name the video gives it. If the render fails, say so in one line and give only the calls.
 
 ## Slides

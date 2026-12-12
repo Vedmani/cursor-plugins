@@ -14,6 +14,8 @@ Cursor confirms the plugin is installed.
 
 In Claude Code, run `/plugin marketplace add cursor/plugins`, then `/plugin install pstack@cursor-plugins`. Claude Code prefixes plugin commands, so each command in this guide takes a `pstack:` prefix there, such as `/pstack:setup-pstack`, which writes its model rule to `~/.claude/rules/pstack-models.md`. The [Claude Code adapter](../harness/claude-code.md) covers the other differences.
 
+In Codex or Antigravity, follow the [local installation instructions](../../README.md#install). In Codex start with `$pstack:poteto-mode`. You can skip the Cursor model setup below. The [portable adapter](../harness/codex.md) explains session defaults and optional worker preferences.
+
 ## Pick your models
 
 Run:
